@@ -1,0 +1,76 @@
+name: go lint
+
+"on":
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  go-lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CGO_ENABLED: "0"
+      GOFLAGS: "-tags=exclude_graphdriver_btrfs"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+        # Get main branch so linters can distinguish between newly added commits and commits which are already in main
+      - name: Pull main branch
+        run: git fetch origin main:main
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        run: |
+          #!/bin/bash
+          set -o errexit -o nounset -o pipefail
+
+          unformatted=$(gofmt -l .)
+
+          if [ -n "$unformatted" ]; then
+            echo "::error::The following files are not formatted:"
+            echo "$unformatted"
+            echo "Please run 'gofmt -w .' and commit the changes."
+            exit 1
+          fi
+
+      - name: Check if dependencies are tidy
+        run: |
+          #!/bin/bash
+          set -o errexit -o nounset -o pipefail
+
+          go mod tidy
+
+          if ! git diff --quiet; then
+            git diff --color
+            echo "::error::go mod tidy made changes"
+            echo "Please run 'go mod tidy' and commit the changes."
+            exit 1
+          fi
+
+      - name: Check modernized Go code
+        run: |
+          #!/bin/bash
+          set -o errexit -o nounset -o pipefail
+
+          go fix ./...
+
+          if ! git diff --quiet; then
+            git diff --color
+            echo "::error::go fix made changes"
+            echo "Please run 'go fix ./...' and commit the changes."
+            exit 1
+          fi
+
+      - name: Run linters
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0

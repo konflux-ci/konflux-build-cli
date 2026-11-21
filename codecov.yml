@@ -1,0 +1,21 @@
+codecov:
+  require_ci_to_pass: true
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+        informational: true
+    patch:
+      default:
+        target: 85%
+
+ignore:
+- integration_tests/**
+flags:
+  unit-tests:
+    carryforward: true
+comment:
+  layout: "reach,diff,flags,files,footer"
+  require_changes: true
