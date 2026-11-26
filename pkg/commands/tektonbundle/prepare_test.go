@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/konflux-ci/konflux-build-cli/pkg/cliwrappers"
 	. "github.com/onsi/gomega"
+	"github.com/opencontainers/go-digest"
 	"sigs.k8s.io/kustomize/kyaml/kio"
 )
 
@@ -79,6 +81,8 @@ patches:
         value: "2.0.0"
 `
 	const version = "2.0.0"
+	const script = "#!/bin/sh\necho migrate\n"
+	writeMigrationScript(g, sourceDir, version, []byte(script))
 	g.Expect(os.WriteFile(filepath.Join(sourceDir, "task.yaml"), []byte(task), 0o600)).To(Succeed())
 	g.Expect(os.WriteFile(filepath.Join(sourceDir, "pipeline.yaml"), []byte(pipeline), 0o600)).To(Succeed())
 	g.Expect(os.WriteFile(filepath.Join(sourceDir, "kustomization.yaml"), []byte(kustomization), 0o600)).To(Succeed())
@@ -98,6 +102,23 @@ patches:
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(resources).To(HaveLen(2))
 	g.Expect([]string{resources[0].GetKind(), resources[1].GetKind()}).To(ConsistOf("Task", "Pipeline"))
+
+	tag := "migration-" + version + "-" + digest.FromString(script).Encoded() + "-0"
+	manifestDigest := digest.FromString("migration manifest").String()
+	setMigrationRegistryAuth(t, migrationRegistryAuth)
+	command.Params.Image = "registry.example.com/team/bundle:latest"
+	command.CliWrappers.OrasCli = mockOrasCli(func(*cliwrappers.OrasPushArgs) (string, string, error) {
+		return manifestDigest, "", nil
+	})
+	migration, err := command.ensureMigration(bundle)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(migration).NotTo(BeNil())
+	g.Expect(migration.FilePath).To(Equal(filepath.Join(sourceDir, "migrations", version+".sh")))
+	annots, err := assembleAnnotations(sourceInfo{URL: "https://example.com", Revision: "main", Context: "task.yaml"}, bundle, migration)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(annots.values).To(HaveKeyWithValue("org.opencontainers.image.version", version))
+	g.Expect(annots.values).To(HaveKeyWithValue("dev.konflux-ci.task.migration.tag", tag))
+	g.Expect(annots.values).To(HaveKeyWithValue("dev.konflux-ci.task.migration.digest", manifestDigest))
 }
 
 func TestPrepareBundleReportsKustomizationDiscoveryErrors(t *testing.T) {
