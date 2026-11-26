@@ -128,17 +128,10 @@ func (o stepImageOverride) rewriteResourceImages(resource *yaml.RNode, file stri
 }
 
 // applyStepImageOverrides stages transformed files in workDir, leaving the inputs untouched.
-// A disabled override returns the original paths without creating any files.
-func applyStepImageOverrides(files []string, override stepImageOverride, workDir string) ([]string, error) {
-	if override.image == "" {
-		return files, nil
-	}
-
+func applyStepImageOverrides(source *os.Root, files []string, override stepImageOverride, workDir string) ([]string, error) {
 	updatedFiles := make([]string, 0, len(files))
 	for _, file := range files {
-		// These paths come from the resolved task inputs or generated Kustomize output.
-		// #nosec G304 -- reading caller-selected task files is required by this command.
-		content, err := os.ReadFile(file)
+		content, err := source.ReadFile(file)
 		if err != nil {
 			return nil, fmt.Errorf("reading task file %q: %w", file, err)
 		}
@@ -167,13 +160,13 @@ func applyStepImageOverrides(files []string, override stepImageOverride, workDir
 
 // applyStepImageOverridesInPlace persists overrides in the source files before
 // bundling or Kustomize rendering, matching the task script's processing order.
-func applyStepImageOverridesInPlace(files []string, override stepImageOverride, workDir string) error {
-	updatedFiles, err := applyStepImageOverrides(files, override, workDir)
-	if err != nil {
-		return err
-	}
+func applyStepImageOverridesInPlace(source *os.Root, files []string, override stepImageOverride, workDir string) error {
 	if override.image == "" {
 		return nil
+	}
+	updatedFiles, err := applyStepImageOverrides(source, files, override, workDir)
+	if err != nil {
+		return err
 	}
 
 	for i, file := range files {
@@ -181,12 +174,11 @@ func applyStepImageOverridesInPlace(files []string, override stepImageOverride, 
 		if err != nil {
 			return fmt.Errorf("reading overridden task file %q: %w", updatedFiles[i], err)
 		}
-		info, err := os.Stat(file)
+		info, err := source.Stat(file)
 		if err != nil {
 			return fmt.Errorf("checking task file %q: %w", file, err)
 		}
-		// #nosec G703 -- overrides intentionally persist in caller-selected source files.
-		if err := os.WriteFile(file, content, info.Mode().Perm()); err != nil {
+		if err := source.WriteFile(file, content, info.Mode().Perm()); err != nil {
 			return fmt.Errorf("writing overridden task file %q: %w", file, err)
 		}
 	}

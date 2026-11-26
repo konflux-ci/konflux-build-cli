@@ -1,0 +1,43 @@
+package tektonbundle
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	. "github.com/onsi/gomega"
+)
+
+func TestPrepareBundleUsesSourceRoot(t *testing.T) {
+	g := NewWithT(t)
+	sourceDir := t.TempDir()
+	taskPath := filepath.Join(sourceDir, "task.yaml")
+	const task = `apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  steps:
+    - name: build
+      image: original:v1
+`
+	g.Expect(os.WriteFile(taskPath, []byte(task), 0o600)).To(Succeed())
+	source, err := os.OpenRoot(sourceDir)
+	g.Expect(err).NotTo(HaveOccurred())
+	t.Cleanup(func() { g.Expect(source.Close()).To(Succeed()) })
+	files, err := resolveFiles(source, ".")
+	g.Expect(err).NotTo(HaveOccurred())
+	command := TektonBundlePush{Params: &TektonBundlePushParams{StepsImage: "replacement:v1"}}
+
+	bundle, err := command.prepareBundle(source, files, t.TempDir())
+
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(bundle.Files).To(Equal([]string{taskPath}))
+	g.Expect(bundle.TaskDir).To(Equal(sourceDir))
+	g.Expect(bundle.Version).To(Equal("1.0.0"))
+	content, err := os.ReadFile(taskPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(content)).To(ContainSubstring("image: replacement:v1"))
+}

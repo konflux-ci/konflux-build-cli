@@ -61,11 +61,14 @@ spec:
 			inputDir := t.TempDir()
 			inputPath := filepath.Join(inputDir, "task.yaml")
 			g.Expect(os.WriteFile(inputPath, []byte(original), 0o600)).To(Succeed())
+			source, err := os.OpenRoot(inputDir)
+			g.Expect(err).NotTo(HaveOccurred())
+			t.Cleanup(func() { g.Expect(source.Close()).To(Succeed()) })
 			workDir := t.TempDir()
 
 			override, err := newStepImageOverride("replacement", tt.selector)
 			g.Expect(err).NotTo(HaveOccurred())
-			files, err := applyStepImageOverrides([]string{inputPath}, override, workDir)
+			files, err := applyStepImageOverrides(source, []string{"task.yaml"}, override, workDir)
 			g.Expect(err).NotTo(HaveOccurred())
 			g.Expect(files).To(HaveLen(1))
 			g.Expect(files[0]).NotTo(Equal(inputPath))
@@ -107,13 +110,64 @@ func TestApplyStepImageOverridesInPlaceStagesAllFiles(t *testing.T) {
 	const original = "kind: Task\nspec:\n  steps:\n    - name: build\n      image: original:v1\n"
 	g.Expect(os.WriteFile(firstPath, []byte(original), 0o600)).To(Succeed())
 	g.Expect(os.WriteFile(secondPath, []byte("kind: [invalid\n"), 0o600)).To(Succeed())
+	source, err := os.OpenRoot(sourceDir)
+	g.Expect(err).NotTo(HaveOccurred())
+	t.Cleanup(func() { g.Expect(source.Close()).To(Succeed()) })
 	override, err := newStepImageOverride("replacement:v1", "")
 	g.Expect(err).NotTo(HaveOccurred())
 
-	err = applyStepImageOverridesInPlace([]string{firstPath, secondPath}, override, t.TempDir())
+	err = applyStepImageOverridesInPlace(source, []string{"first.yaml", "second.yaml"}, override, t.TempDir())
 
 	g.Expect(err).To(MatchError(ContainSubstring("decoding task file")))
 	contents, err := os.ReadFile(firstPath)
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(string(contents)).To(Equal(original))
+}
+
+func TestApplyStepImageOverridesInPlaceConfinesSourceAccess(t *testing.T) {
+	const original = "kind: Task\nspec:\n  steps:\n    - name: build\n      image: original:v1\n"
+	for _, test := range []struct {
+		name     string
+		redirect bool
+	}{
+		{name: "updates a selected source file"},
+		{name: "rejects a symlink introduced after selection", redirect: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			g := NewWithT(t)
+			parent := t.TempDir()
+			sourceDir := filepath.Join(parent, "source")
+			sourceFile := filepath.Join(sourceDir, "task.yaml")
+			outsideFile := filepath.Join(parent, "outside.yaml")
+			g.Expect(os.Mkdir(sourceDir, 0o755)).To(Succeed())
+			g.Expect(os.WriteFile(sourceFile, []byte(original), 0o600)).To(Succeed())
+			g.Expect(os.WriteFile(outsideFile, []byte(original), 0o600)).To(Succeed())
+			t.Chdir(parent)
+			source, err := os.OpenRoot("source")
+			g.Expect(err).NotTo(HaveOccurred())
+			t.Cleanup(func() { g.Expect(source.Close()).To(Succeed()) })
+			files, err := resolveFiles(source, "task.yaml")
+			g.Expect(err).NotTo(HaveOccurred())
+			override, err := newStepImageOverride("replacement:v1", "")
+			g.Expect(err).NotTo(HaveOccurred())
+			if test.redirect {
+				g.Expect(os.Remove(sourceFile)).To(Succeed())
+				g.Expect(os.Symlink(filepath.Join("..", "outside.yaml"), sourceFile)).To(Succeed())
+			}
+
+			err = applyStepImageOverridesInPlace(source, files, override, t.TempDir())
+
+			if test.redirect {
+				g.Expect(err).To(MatchError(ContainSubstring("reading task file")))
+			} else {
+				g.Expect(err).NotTo(HaveOccurred())
+				contents, err := os.ReadFile(sourceFile)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(string(contents)).To(ContainSubstring("image: replacement:v1"))
+			}
+			contents, err := os.ReadFile(outsideFile)
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(string(contents)).To(Equal(original))
+		})
+	}
 }
