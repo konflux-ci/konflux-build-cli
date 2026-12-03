@@ -20,3 +20,5 @@ make build
 
 Execute the Build CLI binary with desired arguments.
 Run `konflux-build-cli --help` to see full list of the commands and command groups.
+
+## Testing
