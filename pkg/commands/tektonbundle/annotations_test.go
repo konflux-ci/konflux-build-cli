@@ -48,6 +48,56 @@ spec:
 	}))
 }
 
+func TestAssembleAnnotationsDistinguishesNullDescriptionFromText(test *testing.T) {
+	const taskManifest = `apiVersion: tekton.dev/v1
+kind: Task
+spec:
+`
+	testCases := []struct {
+		name        string
+		description string
+		want        string
+	}{
+		{
+			name:        "YAML null",
+			description: "  description: null\n",
+		},
+		{
+			name:        "quoted null",
+			description: "  description: \"null\"\n",
+			want:        "null",
+		},
+		{
+			name:        "null substring in a single line",
+			description: "  description: A nullable field is allowed.\n",
+			want:        "A nullable field is allowed.",
+		},
+		{
+			name: "null text in a multiline description",
+			description: `  description: |-
+    Validates input records.
+    A nullable field is allowed.
+    null
+    Reports invalid records.
+`,
+			want: "Validates input records.\nA nullable field is allowed.\nnull\nReports invalid records.",
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(subtest *testing.T) {
+			assert := NewWithT(subtest)
+			taskDir := subtest.TempDir()
+			filePath := filepath.Join(taskDir, "task.yaml")
+			writeAnnotationTestFile(subtest, filePath, taskManifest+testCase.description)
+
+			got, err := assembleAnnotations(sourceInfo{}, preparedBundle{TaskDir: taskDir, Files: []string{filePath}}, nil)
+
+			assert.Expect(err).NotTo(HaveOccurred())
+			assert.Expect(got.values).To(HaveKeyWithValue("org.opencontainers.image.description", testCase.want))
+		})
+	}
+}
+
 func TestAssembleAnnotationsAddsOptionalDocumentationLinks(t *testing.T) {
 	g := NewWithT(t)
 	repositoryDir := t.TempDir()

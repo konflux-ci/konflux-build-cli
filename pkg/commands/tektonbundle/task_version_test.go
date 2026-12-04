@@ -60,6 +60,11 @@ spec:
 			task: strings.Replace(taskManifest, `"0.2.5"`, "null", 1),
 		},
 		{
+			name: "quoted null version label is preserved",
+			task: strings.Replace(taskManifest, `"0.2.5"`, `"null"`, 1),
+			want: "null",
+		},
+		{
 			name: "empty version label",
 			task: strings.Replace(taskManifest, `"0.2.5"`, `""`, 1),
 		},

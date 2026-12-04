@@ -58,7 +58,8 @@ func assembleAnnotations(source sourceInfo, bundle preparedBundle, migration *mi
 }
 
 func collectDescriptions(allFiles []string) (string, error) {
-	descriptions := make([]string, 0)
+	var parts []string
+	hasDocument := false
 	for _, filePath := range allFiles {
 		// #nosec G304 -- bundle inputs are caller-selected local manifest files.
 		content, err := os.ReadFile(filePath)
@@ -80,24 +81,17 @@ func collectDescriptions(allFiles []string) (string, error) {
 			if err != nil {
 				return "", fmt.Errorf("decoding YAML document %d from %q: %w", i, filePath, err)
 			}
-			description := "null"
-			if resource.Spec.Description != nil {
-				description = *resource.Spec.Description
+			if hasDocument {
+				parts = append(parts, "---")
 			}
-			descriptions = append(descriptions, description)
+			hasDocument = true
+			if resource.Spec.Description != nil {
+				parts = append(parts, *resource.Spec.Description)
+			}
 		}
 	}
 
-	// Match yq's document separators, sed '/null/d', and Bash command
-	// substitution, which strips trailing newlines from the complete output.
-	lines := strings.Split(strings.Join(descriptions, "\n---\n"), "\n")
-	filtered := make([]string, 0, len(lines))
-	for _, line := range lines {
-		if !strings.Contains(line, "null") {
-			filtered = append(filtered, line)
-		}
-	}
-	return strings.TrimRight(strings.Join(filtered, "\n"), "\n"), nil
+	return strings.TrimRight(strings.Join(parts, "\n"), "\n"), nil
 }
 
 func (a *annotations) add(key, val string) {
