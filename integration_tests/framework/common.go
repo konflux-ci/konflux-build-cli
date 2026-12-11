@@ -26,7 +26,7 @@ const (
 	// Name of the gobsi binary, which the CLI calls to build source images
 	Gobsi = "gobsi"
 	// Keep task-runner image reference in one place, so it's consistent across tests.
-	TaskRunnerImageRef = "quay.io/konflux-ci/task-runner:4.1.0@sha256:bdcb5a1eef159c0d7553252f5b4f2214301ad47a84242db5a4120059a218bb11"
+	TaskRunnerImageRef = "quay.io/konflux-ci/task-runner:5.0.0@sha256:dc396062b050229b8dd43964b7c6653146f1ad5936c98b8d8914c5422ca7186f"
 )
 
 var (

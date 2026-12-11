@@ -32,7 +32,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
 
 # Use the Konflux task-runner image as base for the Konflux Build CLI.
 # For more details and updates, refer to https://quay.io/konflux-ci/task-runner
-FROM quay.io/konflux-ci/task-runner:4.1.0@sha256:bdcb5a1eef159c0d7553252f5b4f2214301ad47a84242db5a4120059a218bb11
+FROM quay.io/konflux-ci/task-runner:5.0.0@sha256:dc396062b050229b8dd43964b7c6653146f1ad5936c98b8d8914c5422ca7186f
 COPY --from=builder /workspace/konflux-build-cli /usr/local/bin/konflux-build-cli
 COPY --from=builder /workspace/gobsi /usr/local/bin/gobsi
 USER 65532:65532
