@@ -2,6 +2,7 @@ package common
 
 import (
 	"encoding/json"
+	"errors"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -95,8 +96,8 @@ func TestSelectAuth(t *testing.T) {
 				if err == nil {
 					t.Errorf("selectRegistryAuth does not return error")
 				}
-				if !strings.Contains(err.Error(), "registry authentication is not configured") {
-					t.Errorf("selectRegistryAuth does not return error representing token is not found.")
+				if !errors.Is(err, ErrRegistryAuthNotFound) {
+					t.Errorf("selectRegistryAuth does not return ErrRegistryAuthNotFound, got: %v", err)
 				}
 				return
 			}
@@ -160,5 +161,36 @@ func TestFallbackSelectionForDockerIO(t *testing.T) {
 	if registryAuth.Token != indexDockerIOToken {
 		t.Errorf("Token is not selected from registry %s from auth file.", registryIndexDockerIO)
 		return
+	}
+}
+
+func TestCreateDockerConfigDir(t *testing.T) {
+	testCases := []struct {
+		name         string
+		registryAuth *RegistryAuth
+		expected     string
+	}{
+		{"with a credential", &RegistryAuth{Registry: "quay.io", Token: quayIOToken}, `{"auths":{"quay.io":{"auth":"quay.io token"}}}`},
+		// Clients fall back to other authentication files when config.json is
+		// missing, so the file must exist even without a credential.
+		{"without a credential", nil, `{"auths":{}}`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, err := CreateDockerConfigDir(tc.registryAuth)
+			if err != nil {
+				t.Fatalf("CreateDockerConfigDir failed: %v", err)
+			}
+			defer os.RemoveAll(dir)
+
+			content, err := os.ReadFile(filepath.Join(dir, "config.json"))
+			if err != nil {
+				t.Fatalf("Failed to read config.json: %v", err)
+			}
+			if got := strings.TrimSpace(string(content)); got != tc.expected {
+				t.Errorf("Expected config.json %s, got %s", tc.expected, got)
+			}
+		})
 	}
 }

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- image source-container-build: When `--base-images` is not set and the
+  registry authentication file is missing or holds no credential for the binary
+  image, the SBOM is now downloaded anonymously instead of being skipped. A
+  public binary image gets the sources of its base image again, as it did with
+  the `source-build` task before it moved to this command.
+
 ## 1.2.0 - 2026-12-10
 
 ### Added

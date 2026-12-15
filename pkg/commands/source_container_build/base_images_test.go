@@ -2,6 +2,8 @@ package source_container_build
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	. "github.com/onsi/gomega"
@@ -218,10 +220,57 @@ func Test_discoverBaseImage(t *testing.T) {
 		g.Expect(scb.discoverBaseImage()).To(BeEmpty())
 	})
 
-	t.Run("should carry on when the registry has no credential for the image", func(t *testing.T) {
+	// expectAnonymousDownload makes the SBOM download check that cosign was
+	// handed a config.json holding no credential. The file must exist: without
+	// it cosign falls back to $REGISTRY_AUTH_FILE or the Podman auth file.
+	expectAnonymousDownload := func(g *WithT, scb *SourceContainerBuild) *bool {
+		called := false
+		scb.CosignCli = &mockCosignCli{
+			DownloadSBOMFunc: func(args *cliwrappers.CosignDownloadSBOMArgs, dockerConfigDir string) (string, error) {
+				called = true
+				g.Expect(dockerConfigDir).ToNot(BeEmpty())
+				content, err := os.ReadFile(filepath.Join(dockerConfigDir, "config.json"))
+				g.Expect(err).ToNot(HaveOccurred())
+				g.Expect(content).To(MatchJSON(`{"auths": {}}`))
+				return cycloneDXSbom, nil
+			},
+		}
+		return &called
+	}
+
+	t.Run("should download the SBOM anonymously when there is no authentication file", func(t *testing.T) {
 		g := NewWithT(t)
 		scb, _, _ := setupBuild(t)
-		scb.AuthFile = "/nonexistent/config.json"
+		scb.AuthFile = filepath.Join(t.TempDir(), "nonexistent", "config.json")
+		called := expectAnonymousDownload(g, scb)
+
+		g.Expect(scb.discoverBaseImage()).To(Equal(wantImage))
+		g.Expect(*called).To(BeTrue())
+	})
+
+	t.Run("should download the SBOM anonymously when no credential covers the image", func(t *testing.T) {
+		g := NewWithT(t)
+		scb, _, _ := setupBuild(t)
+		scb.AuthFile = filepath.Join(t.TempDir(), "config.json")
+		content := `{"auths": {"registry.example.com": {"auth": "dGVzdDp0ZXN0"}}}`
+		g.Expect(os.WriteFile(scb.AuthFile, []byte(content), 0600)).To(Succeed())
+		called := expectAnonymousDownload(g, scb)
+
+		g.Expect(scb.discoverBaseImage()).To(Equal(wantImage))
+		g.Expect(*called).To(BeTrue())
+	})
+
+	t.Run("should carry on without the SBOM when the authentication file is broken", func(t *testing.T) {
+		g := NewWithT(t)
+		scb, _, _ := setupBuild(t)
+		scb.AuthFile = filepath.Join(t.TempDir(), "config.json")
+		g.Expect(os.WriteFile(scb.AuthFile, []byte("not json"), 0600)).To(Succeed())
+		scb.CosignCli = &mockCosignCli{
+			DownloadSBOMFunc: func(args *cliwrappers.CosignDownloadSBOMArgs, dockerConfigDir string) (string, error) {
+				t.Fatal("the SBOM should not be downloaded with a broken authentication file")
+				return "", nil
+			},
+		}
 
 		g.Expect(scb.discoverBaseImage()).To(BeEmpty())
 	})

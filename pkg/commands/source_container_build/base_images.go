@@ -2,7 +2,9 @@ package source_container_build
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/package-url/packageurl-go"
@@ -89,15 +91,7 @@ func (s *SourceContainerBuild) imageToInspect() (string, error) {
 
 // downloadSBOM fetches the SBOM attached to an image.
 func (s *SourceContainerBuild) downloadSBOM(image string) (string, error) {
-	// Cosign looks up the exact repository and the registry host only, so it
-	// misses a credential stored for a path between the two. Hand it an
-	// authentication file holding the one credential that covers this image.
-	registryAuth, err := common.SelectRegistryAuth(image, s.AuthFile)
-	if err != nil {
-		return "", err
-	}
-
-	dockerConfigDir, err := common.CreateDockerConfigDir(registryAuth)
+	dockerConfigDir, err := s.sbomDockerConfigDir(image)
 	if err != nil {
 		return "", err
 	}
@@ -107,6 +101,24 @@ func (s *SourceContainerBuild) downloadSBOM(image string) (string, error) {
 		Image:       image,
 		MaxAttempts: sbomDownloadAttempts,
 	}, dockerConfigDir)
+}
+
+// sbomDockerConfigDir creates the Docker config directory for cosign's SBOM
+// download. It holds the one credential that covers the image, because cosign
+// matches only the exact repository and the registry host: for
+// quay.io/org/app it misses a credential stored under quay.io/org. Without a
+// matching credential the config holds no credentials and cosign tries an
+// anonymous download, which works only for public images.
+func (s *SourceContainerBuild) sbomDockerConfigDir(image string) (string, error) {
+	registryAuth, err := common.SelectRegistryAuth(image, s.AuthFile)
+	if err != nil {
+		if !errors.Is(err, common.ErrRegistryAuthNotFound) && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		log.Infof("No registry credential for %s, trying to download its SBOM anonymously: %s", image, err.Error())
+	}
+
+	return common.CreateDockerConfigDir(registryAuth)
 }
 
 // baseImageFromSBOM takes the base image out of an SBOM in either of the two
