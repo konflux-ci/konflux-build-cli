@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 1.2.1 - 2026-12-15
+
 ### Fixed
 
 - image source-container-build: When `--base-images` is not set and the
@@ -14,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image, the SBOM is now downloaded anonymously instead of being skipped. A
   public binary image gets the sources of its base image again, as it did with
   the `source-build` task before it moved to this command.
+
+### Changed
+
+- Base image updated to task-runner 5.0.0. It is a re-release of 4.1.0 with no
+  changes, so the image contents are the same as in 1.2.0.
 
 ## 1.2.0 - 2026-12-10
 
