@@ -2,6 +2,7 @@ package common
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ const (
 	registryDockerIO      = "docker.io"
 	registryIndexDockerIO = "https://index.docker.io/v1/"
 )
+
+var ErrRegistryAuthNotFound = errors.New("registry authentication is not configured")
 
 type RegistryAuth struct {
 	Registry string
@@ -52,7 +55,7 @@ func SelectRegistryAuth(imageRef string, authFilePath string) (*RegistryAuth, er
 
 	token := findAuth(registryAuths, imageRepo)
 	if token == "" {
-		return nil, fmt.Errorf("registry authentication is not configured for %s", imageRepo)
+		return nil, fmt.Errorf("%w for %s", ErrRegistryAuthNotFound, imageRepo)
 	}
 
 	return &RegistryAuth{
@@ -70,6 +73,9 @@ func SelectRegistryAuthFromDefaultAuthFile(imageRef string) (*RegistryAuth, erro
 
 // CreateDockerConfigDir creates a temporary directory containing a Docker-format config.json
 // with the given registry credentials.
+// A nil registryAuth writes a config.json with no credentials. Clients then
+// pull anonymously instead of falling back to other authentication files,
+// such as $REGISTRY_AUTH_FILE, as they would if config.json were missing.
 // The returned path is suitable for the DOCKER_CONFIG environment variable.
 // The caller is responsible for removing the directory after use.
 func CreateDockerConfigDir(registryAuth *RegistryAuth) (string, error) {
@@ -86,7 +92,10 @@ func CreateDockerConfigDir(registryAuth *RegistryAuth) (string, error) {
 	}
 	defer func() { _ = file.Close() }()
 
-	config := RegistryAuths{Auths: map[string]AuthEntry{registryAuth.Registry: {Auth: registryAuth.Token}}}
+	config := RegistryAuths{Auths: map[string]AuthEntry{}}
+	if registryAuth != nil {
+		config.Auths[registryAuth.Registry] = AuthEntry{Auth: registryAuth.Token}
+	}
 	if err := json.NewEncoder(file).Encode(config); err != nil {
 		_ = os.RemoveAll(dir)
 		return "", fmt.Errorf("failed to write docker config file: %w", err)
