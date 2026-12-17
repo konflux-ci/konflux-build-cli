@@ -8,10 +8,11 @@
     {
       "customType": "regex",
       "managerFilePatterns": ["integration_tests/**/*.go"],
-      "matchStrings": ["\"quay\\.io/konflux-ci/task-runner:(?<currentValue>[^@\"]+)(@(?<currentDigest>sha256:[a-f0-9]+))?\""],
+      "matchStrings": [
+        "quay\\.io/konflux-ci/task-runner:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
       "depNameTemplate": "quay.io/konflux-ci/task-runner",
-      "datasourceTemplate": "docker",
-      "autoReplaceStringTemplate": "\"quay.io/konflux-ci/task-runner:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}\""
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
