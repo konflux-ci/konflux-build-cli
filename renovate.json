@@ -1,9 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigestsToSemver"
-  ],
+  "extends": ["github>konflux-ci/build-renovate-presets//default.jsonc"],
   "customManagers": [
     {
       "customType": "regex",
@@ -17,37 +14,9 @@
   ],
   "packageRules": [
     {
-      "description": "Follow Golang version tags (1.x), not RHEL version tags (10.x)",
-      "matchPackageNames": ["registry.access.redhat.com/ubi10/go-toolset"],
-      "allowedVersions": "< 2.0"
-    },
-    {
-      "description": "Group GitHub Actions updates",
-      "matchManagers": ["github-actions"],
-      "groupName": "github-actions"
-    },
-    {
       "description": "Group task-runner updates",
       "matchPackageNames": ["quay.io/konflux-ci/task-runner"],
       "groupName": "task-runner"
-    },
-    {
-      "description": "Go minor updates",
-      "matchManagers": ["gomod"],
-      "matchUpdateTypes": ["minor"],
-      "groupName": "go minor dependencies"
-    },
-    {
-      "description": "Go patch updates",
-      "matchManagers": ["gomod"],
-      "matchUpdateTypes": ["patch"],
-      "groupName": "go patch dependencies"
-    },
-    {
-      "description": "Go digest updates",
-      "matchManagers": ["gomod"],
-      "matchUpdateTypes": ["digest"],
-      "groupName": "go digest dependencies"
     }
   ]
 }
