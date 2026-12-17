@@ -52,7 +52,7 @@ spec:
           - name: stage-go-toolchain
             # The task-runner image has the all the tools except Go and installing one with microdnf
             # would mean running the tests as root. Copy the go toolchain from the go-toolset image
-            image: registry.access.redhat.com/ubi10/go-toolset:1.26.10@sha256:e94c38ff4a099b755af60c73ac87198c613f369eb7f818d45c96fbc3f21047de
+            image: registry.access.redhat.com/ubi10/go-toolset:1.27.5@sha256:91eacae433d01c621797f6c07beb86a9ccb4952cf4d839e6c55c71ba2bf2c34e
             script: |
               #!/bin/bash
               set -ex
