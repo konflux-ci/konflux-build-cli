@@ -179,6 +179,81 @@ func imageCarriesArtifact(t *testing.T, container *TestRunnerContainer, contents
 	g.Expect(found).ToNot(BeEmpty(), "expected the image to carry %s", fileName)
 }
 
+// imageLayer is a layer descriptor of a source image manifest.
+type imageLayer struct {
+	MediaType   string            `json:"mediaType"`
+	Digest      string            `json:"digest"`
+	Size        int64             `json:"size"`
+	Annotations map[string]string `json:"annotations"`
+}
+
+// imageLayers returns the layer descriptors from the manifest stored by the
+// registry.
+func imageLayers(t *testing.T, container *TestRunnerContainer, imageRef string) []imageLayer {
+	t.Helper()
+	g := NewWithT(t)
+
+	rawManifest, _, err := container.ExecuteCommandWithOutput(
+		"skopeo", "inspect", "--raw", "docker://"+imageRef)
+	g.Expect(err).ToNot(HaveOccurred())
+
+	var manifest struct {
+		Layers []imageLayer `json:"layers"`
+	}
+	g.Expect(json.Unmarshal([]byte(rawManifest), &manifest)).To(Succeed())
+
+	return manifest.Layers
+}
+
+// expectLayersAnnotated asserts that every layer of the pushed image carries
+// the gobsi annotations that describe any artifact, SRPM or extra source.
+func expectLayersAnnotated(t *testing.T, container *TestRunnerContainer, imageRef string) {
+	t.Helper()
+	g := NewWithT(t)
+
+	layers := imageLayers(t, container, imageRef)
+	g.Expect(layers).ToNot(BeEmpty())
+	for i, layer := range layers {
+		// The annotations every layer has. SRPM layers carry more (filename,
+		// version, release, license, ...), but extra source layers only these.
+		for _, key := range []string{
+			"source.artifact.name",
+			"source.artifact.mimetype",
+			"source.artifact.filename.checksum",
+		} {
+			g.Expect(layer.Annotations[key]).ToNot(BeEmpty(),
+				"layer %d (%s) should carry the %s annotation", i, layer.Digest, key)
+		}
+	}
+}
+
+// expectPushedAsBuilt asserts that the image published under pushedDigest is
+// exactly the one gobsi wrote into the workspace: the manifest digests match,
+// so the push rewrote nothing, neither recompressing layers nor dropping their
+// annotations.
+//
+// This is stricter than needed: skopeo could potentially recompress the
+// layers, changing the digest, while still keeping the annotations.
+func expectPushedAsBuilt(t *testing.T, container *TestRunnerContainer, workspaceDir, pushedDigest string) {
+	t.Helper()
+	g := NewWithT(t)
+
+	rawIndex, _, err := container.ExecuteCommandWithOutput(
+		"cat", filepath.Join(workspaceDir, "source-build", "source_image_output", "index.json"))
+	g.Expect(err).ToNot(HaveOccurred())
+
+	var index struct {
+		Manifests []struct {
+			Digest string `json:"digest"`
+		} `json:"manifests"`
+	}
+	g.Expect(json.Unmarshal([]byte(rawIndex), &index)).To(Succeed())
+	g.Expect(index.Manifests).To(HaveLen(1))
+
+	g.Expect(pushedDigest).To(Equal(index.Manifests[0].Digest),
+		"the pushed image must be the one gobsi built, unchanged by the push")
+}
+
 // buildTestSrpm builds an SRPM of the package foo on the host.
 // The test is skipped when the tools to build one are not available.
 func buildTestSrpm(t *testing.T) string {
@@ -299,6 +374,8 @@ func TestSourceContainerBuild(t *testing.T) {
 	exists, err = CheckManifestExistence(imageRegistry, imageRepoUrl, result.ImageDigest)
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(exists).To(BeTrue(), "expected the reported digest to resolve to the pushed image")
+	expectLayersAnnotated(t, container, result.ImageURL)
+	expectPushedAsBuilt(t, container, workspaceDirInContainer, result.ImageDigest)
 
 	// It carries the source archive of the repository at HEAD.
 	sha := commitSha(t, container, sourceDirInContainer)
@@ -352,6 +429,37 @@ func TestSourceContainerBuildWithPrefetchedDependencies(t *testing.T) {
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(result.Status).To(Equal("success"))
 	g.Expect(result.DependenciesIncluded).To(BeTrue())
+
+	// The push published exactly what gobsi built, layer annotations included.
+	expectLayersAnnotated(t, container, result.ImageURL)
+	expectPushedAsBuilt(t, container, workspaceDirInContainer, result.ImageDigest)
+
+	// Gobsi writes one layer for each source input: the repository archive,
+	// prefetched dependency directory, prefetch environment, and SRPM, each
+	// annotated with what it carries.
+	layers := imageLayers(t, container, result.ImageURL)
+	g.Expect(layers).To(HaveLen(4))
+
+	var srpmLayers, extraSourceLayers int
+	for _, layer := range layers {
+		annotations := layer.Annotations
+		g.Expect(annotations["source.artifact.mimetype"]).
+			To(BeElementOf("application/x-rpm", "application/x-tar"))
+		switch annotations["source.artifact.mimetype"] {
+		case "application/x-rpm":
+			srpmLayers++
+			g.Expect(annotations["source.artifact.filename"]).To(Equal(filepath.Base(srpm)))
+			g.Expect(annotations["source.artifact.name"]).To(Equal("foo"))
+			g.Expect(annotations["source.artifact.version"]).To(Equal("1.0"))
+			g.Expect(annotations["source.artifact.release"]).To(Equal("1"))
+		case "application/x-tar":
+			extraSourceLayers++
+			checksum := strings.TrimPrefix(annotations["source.artifact.filename.checksum"], "sha256:")
+			g.Expect(annotations["source.artifact.name"]).To(Equal("extra-src-" + checksum + ".tar"))
+		}
+	}
+	g.Expect(srpmLayers).To(Equal(1))
+	g.Expect(extraSourceLayers).To(Equal(3))
 
 	// The archived dependency, the environment file and the SRPM are all
 	// collected.
@@ -410,6 +518,12 @@ func TestSourceContainerBuildMergesBaseImageSources(t *testing.T) {
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(baseResult.Status).To(Equal("success"))
 
+	expectLayersAnnotated(t, container, baseResult.ImageURL)
+	expectPushedAsBuilt(t, container, baseWorkspaceDirInContainer, baseResult.ImageDigest)
+
+	baseLayers := imageLayers(t, container, baseResult.ImageURL)
+	g.Expect(baseLayers).To(HaveLen(1))
+
 	// The SBOM of the binary image names the base image, for the build to
 	// discover it the way the task does.
 	sbom := fmt.Sprintf(`{
@@ -445,6 +559,17 @@ func TestSourceContainerBuildMergesBaseImageSources(t *testing.T) {
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(result.Status).To(Equal("success"))
 	g.Expect(result.BaseImageSourceIncluded).To(BeTrue())
+
+	expectLayersAnnotated(t, container, result.ImageURL)
+	expectPushedAsBuilt(t, container, workspaceDirInContainer, result.ImageDigest)
+
+	// The source layer of the base image reaches the resulting image unchanged
+	// through the download, merge and push: the same blob, so the same digest,
+	// size and media type, with the same gobsi annotations.
+	// The merged base layer plus the image's own source archive.
+	mergedLayers := imageLayers(t, container, result.ImageURL)
+	g.Expect(mergedLayers).To(HaveLen(2))
+	g.Expect(mergedLayers).To(ContainElement(baseLayers[0]))
 
 	contentsDir := extractSourceImage(t, container, result.ImageURL)
 	imageCarriesArtifact(t, container, contentsDir,
@@ -483,6 +608,8 @@ func TestSourceContainerBuildArchivesTheCommittedTree(t *testing.T) {
 	)
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(result.Status).To(Equal("success"))
+	expectLayersAnnotated(t, container, result.ImageURL)
+	expectPushedAsBuilt(t, container, workspaceDirInContainer, result.ImageDigest)
 
 	sha := commitSha(t, container, sourceDirInContainer)
 

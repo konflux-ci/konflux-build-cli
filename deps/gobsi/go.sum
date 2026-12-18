@@ -5,8 +5,8 @@ github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
-github.com/konflux-ci/gobsi v0.1.0 h1:3JXE53cyRI3WhoQlZsSqka1+kBZ++LAZ8egyeSnFcQ0=
-github.com/konflux-ci/gobsi v0.1.0/go.mod h1:qZtf4WzAQxgAVSDJD/SCGVhuUtdEY8lGjbFHe7INvNA=
+github.com/konflux-ci/gobsi v0.1.1-0.20261218143210-0d4a0aeed10a h1:vTEmq7mxkzsdo/6uiUMPUaLfz7Ce9zAgm3kV5uV1T7c=
+github.com/konflux-ci/gobsi v0.1.1-0.20261218143210-0d4a0aeed10a/go.mod h1:qZtf4WzAQxgAVSDJD/SCGVhuUtdEY8lGjbFHe7INvNA=
 github.com/opencontainers/go-digest v1.0.0 h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=
 github.com/opencontainers/go-digest v1.0.0/go.mod h1:0JzlMkj0TRzQZfJkVvzbP0HBR3IKzErnv2BNG4W4MAM=
 github.com/opencontainers/image-spec v1.1.1 h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJwooC2xJA040=
