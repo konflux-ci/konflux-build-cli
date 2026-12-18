@@ -7,7 +7,7 @@ tool github.com/konflux-ci/gobsi/cmd/gobsi
 require (
 	github.com/cavaliergopher/rpm v1.3.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	github.com/konflux-ci/gobsi v0.1.0 // indirect
+	github.com/konflux-ci/gobsi v0.1.1-0.20261218143210-0d4a0aeed10a // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/sirupsen/logrus v1.10.0 // indirect
