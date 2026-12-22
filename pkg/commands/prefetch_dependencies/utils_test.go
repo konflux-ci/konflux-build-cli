@@ -178,4 +178,67 @@ func TestDropGoProxyFromConfigFile(t *testing.T) {
 		g.Expect(err).ToNot(HaveOccurred())
 		g.Expect(string(result)).To(Equal(expectedContent))
 	})
+
+	t.Run("should leave an empty gomod dictionary when go proxy is its only field", func(t *testing.T) {
+		const originalContent = `gomod:
+  proxy_url: https://example.com
+pip:
+  foo: bar
+`
+		const expectedContent = `gomod: {}
+pip:
+  foo: bar
+`
+
+		configFile := filepath.Join(t.TempDir(), "config.yaml")
+		g.Expect(os.WriteFile(configFile, []byte(originalContent), 0644)).To(Succeed())
+
+		g.Expect(dropGoProxyFrom(configFile)).To(Succeed())
+
+		result, err := os.ReadFile(configFile)
+		g.Expect(err).ToNot(HaveOccurred())
+		g.Expect(string(result)).To(Equal(expectedContent))
+	})
+
+	t.Run("should keep comments when go proxy is the only gomod field", func(t *testing.T) {
+		const originalContent = `gomod: # comment
+  # comment
+  proxy_url: https://example.com
+`
+		const expectedContent = `gomod: {} # comment
+  # comment
+`
+
+		configFile := filepath.Join(t.TempDir(), "config.yaml")
+		g.Expect(os.WriteFile(configFile, []byte(originalContent), 0644)).To(Succeed())
+
+		g.Expect(dropGoProxyFrom(configFile)).To(Succeed())
+
+		result, err := os.ReadFile(configFile)
+		g.Expect(err).ToNot(HaveOccurred())
+		g.Expect(string(result)).To(Equal(expectedContent))
+	})
+
+	t.Run("should not end gomod block at blank lines or unindented comments", func(t *testing.T) {
+		const originalContent = `gomod:
+
+# comment
+  proxy_url: https://example.com
+  foo: bar
+`
+		const expectedContent = `gomod:
+
+# comment
+  foo: bar
+`
+
+		configFile := filepath.Join(t.TempDir(), "config.yaml")
+		g.Expect(os.WriteFile(configFile, []byte(originalContent), 0644)).To(Succeed())
+
+		g.Expect(dropGoProxyFrom(configFile)).To(Succeed())
+
+		result, err := os.ReadFile(configFile)
+		g.Expect(err).ToNot(HaveOccurred())
+		g.Expect(string(result)).To(Equal(expectedContent))
+	})
 }
