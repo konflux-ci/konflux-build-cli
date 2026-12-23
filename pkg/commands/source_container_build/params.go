@@ -21,6 +21,12 @@ var ParamsConfig = map[string]common.Parameter{
 		Usage:      "Digest of the binary image represented by argument --binary-image-url",
 		Required:   true,
 	},
+	"quay-image-expires-after": {
+		Name:       "quay-image-expires-after",
+		TypeKind:   reflect.String,
+		EnvVarName: "KBC_SCB_QUAY_IMAGE_EXPIRES_AFTER",
+		Usage:      "Time after which the source image expires on quay.io (e.g. 1h, 2d, 3w). Adds the quay.expires-after label",
+	},
 	"source-dir": {
 		Name:       "source-dir",
 		TypeKind:   reflect.String,
@@ -103,13 +109,14 @@ var ParamsConfig = map[string]common.Parameter{
 }
 
 type Params struct {
-	BinaryImageURL       string   `paramName:"binary-image-url"`
-	BinaryImageDigest    string   `paramName:"binary-image-digest"`
-	SourceDir            string   `paramName:"source-dir"`
-	WorkspaceDir         string   `paramName:"workspace-dir"`
-	BaseImages           string   `paramName:"base-images"`
-	PrefetchArtifactsDir string   `paramName:"prefetch-artifacts-dir"`
-	RegistryAllowlist    []string `paramName:"registry-allowlist"`
+	BinaryImageURL        string   `paramName:"binary-image-url"`
+	BinaryImageDigest     string   `paramName:"binary-image-digest"`
+	QuayImageExpiresAfter string   `paramName:"quay-image-expires-after"`
+	SourceDir             string   `paramName:"source-dir"`
+	WorkspaceDir          string   `paramName:"workspace-dir"`
+	BaseImages            string   `paramName:"base-images"`
+	PrefetchArtifactsDir  string   `paramName:"prefetch-artifacts-dir"`
+	RegistryAllowlist     []string `paramName:"registry-allowlist"`
 
 	SignaturePolicy        string `paramName:"signature-policy"`
 	SignatureRegistriesDir string `paramName:"signature-registries-dir"`
