@@ -272,6 +272,7 @@ func TestSourceContainerBuild(t *testing.T) {
 	result, err := runSourceContainerBuild(t, container, sourceDirInContainer, workspaceDirInContainer,
 		"--binary-image-url", imageRepoUrl,
 		"--binary-image-digest", binaryImageDigest,
+		"--quay-image-expires-after", "1h",
 	)
 	g.Expect(err).ToNot(HaveOccurred())
 
@@ -299,6 +300,12 @@ func TestSourceContainerBuild(t *testing.T) {
 	exists, err = CheckManifestExistence(imageRegistry, imageRepoUrl, result.ImageDigest)
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(exists).To(BeTrue(), "expected the reported digest to resolve to the pushed image")
+
+	expiresAfter, _, err := container.ExecuteCommandWithOutput("skopeo", "inspect",
+		"--format", fmt.Sprintf("{{index .Labels %q}}", QuayExpiresAfterLabelName),
+		"docker://"+imageRepoUrl+"@"+result.ImageDigest)
+	g.Expect(err).ToNot(HaveOccurred())
+	g.Expect(strings.TrimSpace(expiresAfter)).To(Equal("1h"))
 
 	// It carries the source archive of the repository at HEAD.
 	sha := commitSha(t, container, sourceDirInContainer)

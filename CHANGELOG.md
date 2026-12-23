@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- image source-container-build: Support `--quay-image-expires-after` to add
+  Quay's expiration label to the source image.
+
 ## 1.2.1 - 2026-12-15
 
 ### Fixed

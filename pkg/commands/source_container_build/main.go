@@ -249,6 +249,17 @@ func (s *SourceContainerBuild) buildSourceImage(result *BuildResult) (retErr err
 
 	result.ImageURL = sourceImageNameFromDigest(binaryImageRepo, s.Params.BinaryImageDigest)
 
+	if s.Params.QuayImageExpiresAfter != "" {
+		if err := setOCIImageConfigLabel(
+			imageOutputDir,
+			sourceImageTag,
+			quayExpiresAfterLabel,
+			s.Params.QuayImageExpiresAfter,
+		); err != nil {
+			return fmt.Errorf("setting Quay image expiration label: %w", err)
+		}
+	}
+
 	digest, err := s.pushToRegistry(imageOutputDir, result.ImageURL)
 	if err != nil {
 		return err
