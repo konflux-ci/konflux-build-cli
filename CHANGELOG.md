@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- prefetch-dependencies: Hermeto no longer rejects a config file where
+  `proxy_url` is the only field under `gomod`.
+
 ## 1.2.1 - 2026-12-15
 
 ### Fixed

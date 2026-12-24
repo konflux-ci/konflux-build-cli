@@ -259,6 +259,7 @@ func dropGoProxyFrom(configFile string) error {
 	var modifiedConfigFileContent []string
 
 	inGomodBlock := false
+	emptyGomodIndex := -1
 	lines := strings.SplitSeq(string(configFileContent), "\n")
 	for line := range lines {
 		trimmed := strings.TrimSpace(line)
@@ -270,19 +271,31 @@ func dropGoProxyFrom(configFile string) error {
 
 		if strings.HasPrefix(trimmed, "gomod:") {
 			inGomodBlock = true
+			value := strings.TrimSpace(strings.TrimPrefix(trimmed, "gomod:"))
+			if value == "" || strings.HasPrefix(value, "#") {
+				emptyGomodIndex = len(modifiedConfigFileContent)
+			}
 			modifiedConfigFileContent = append(modifiedConfigFileContent, line)
 			continue
 		}
 
 		// Remove the proxy_url inside the gomod block.
-		if inGomodBlock {
+		if inGomodBlock && trimmed != "" && !strings.HasPrefix(trimmed, "#") {
 			if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
 				inGomodBlock = false
 			} else if strings.HasPrefix(trimmed, "proxy_url:") {
 				continue
+			} else {
+				emptyGomodIndex = -1
 			}
 		}
 		modifiedConfigFileContent = append(modifiedConfigFileContent, line)
+	}
+
+	// Hermeto rejects a gomod key without a value, and also an empty config file.
+	if emptyGomodIndex >= 0 {
+		gomodLine := modifiedConfigFileContent[emptyGomodIndex]
+		modifiedConfigFileContent[emptyGomodIndex] = strings.Replace(gomodLine, "gomod:", "gomod: {}", 1)
 	}
 
 	result := strings.Join(modifiedConfigFileContent, "\n")
