@@ -296,7 +296,7 @@ func (c *ApplyTags) validateParams() error {
 
 // isImageLabelNameValid checks if label key for docker image is valid.
 // Image label name can contain lowercase letters and digits plus underscore, period, dash and slash.
-// Image label should start and end with a letter.
+// Image label should start and end with a letter or a digit.
 // Double separator is not allowed.
 // Image label max length is 256 characters.
 func (c *ApplyTags) isImageLabelNameValid(imageLabelName string) bool {
@@ -308,7 +308,7 @@ func (c *ApplyTags) isImageLabelNameValid(imageLabelName string) bool {
 	if doubleSeparatorRegex.MatchString(imageLabelName) {
 		return false
 	}
-	imageLabelNamePattern := `^[a-z](?:[a-z0-9/._-]*[a-z])$`
+	imageLabelNamePattern := `^[a-z0-9](?:[a-z0-9/._-]*[a-z0-9])?$`
 	imageLabelNameRegex := regexp.MustCompile(imageLabelNamePattern)
 	return imageLabelNameRegex.MatchString(imageLabelName)
 }
