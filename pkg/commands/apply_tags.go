@@ -148,6 +148,10 @@ func (c *ApplyTags) retrieveTagsFromImageLabel(labelName string) ([]string, erro
 	type imageManifest struct {
 		MediaType string `json:"mediaType,omitempty"`
 		Digest    string `json:"digest,omitempty"`
+		Platform  struct {
+			OS           string `json:"os,omitempty"`
+			Architecture string `json:"architecture,omitempty"`
+		} `json:"platform,omitempty"`
 	}
 	type imageIndexManifest struct {
 		MediaType string          `json:"mediaType,omitempty"`
@@ -184,10 +188,15 @@ func (c *ApplyTags) retrieveTagsFromImageLabel(labelName string) ([]string, erro
 		// Pick image with arbitrary architecture for the target reference.
 		digest := ""
 		for _, manifest := range imageIndex.Manifests {
-			if strings.Contains(manifest.MediaType, ".manifest.") {
-				digest = manifest.Digest
-				break
+			if !strings.Contains(manifest.MediaType, ".manifest.") {
+				continue
 			}
+			// Attestation manifests carry no image labels.
+			if manifest.Platform.OS == "unknown" || manifest.Platform.Architecture == "unknown" {
+				continue
+			}
+			digest = manifest.Digest
+			break
 		}
 		if digest == "" {
 			// The index doesn't contain an image manifest, print warning and proceed.

@@ -397,6 +397,40 @@ func Test_retrieveTagsFromImageLabel(t *testing.T) {
 		g.Expect(tags).To(Equal([]string{"tag1", "tag2"}))
 	})
 
+	t.Run("should skip attestation manifests in the image index", func(t *testing.T) {
+		isScopeoInspectCalled := false
+		mockSkopeoCli.InspectFunc = func(args *cliwrappers.SkopeoInspectArgs) (string, error) {
+			if args.Raw {
+				g.Expect(args.ImageRef).To(Equal(indexRef))
+				imageIndexJson := fmt.Sprintf(`{
+				    "mediaType":"application/vnd.oci.image.index.v1+json",
+					"manifests": [
+						{
+							"mediaType": "application/vnd.oci.image.manifest.v1+json",
+							"digest": "sha256:1111111111",
+							"platform": {"architecture": "unknown", "os": "unknown"}
+						},
+						{
+							"mediaType": "application/vnd.oci.image.manifest.v1+json",
+							"digest": "%s",
+							"platform": {"architecture": "amd64", "os": "linux"}
+						}
+					]
+				}`, imageDigest)
+				return imageIndexJson, nil
+			}
+
+			isScopeoInspectCalled = true
+			g.Expect(args.ImageRef).To(Equal(imageRef))
+			return "tag1, tag2", nil
+		}
+
+		tags, err := c.retrieveTagsFromImageLabel(labelName)
+		g.Expect(isScopeoInspectCalled).To(BeTrue())
+		g.Expect(err).ToNot(HaveOccurred())
+		g.Expect(tags).To(Equal([]string{"tag1", "tag2"}))
+	})
+
 	t.Run("should retrieve tags from label value for image index if the index has manifests list media type", func(t *testing.T) {
 		isScopeoRawInspectCalled := false
 		isScopeoInspectCalled := false
